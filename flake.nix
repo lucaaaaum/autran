@@ -23,6 +23,8 @@
           gopls
           gotools
           go-tools
+
+          poppler-utils
         ];
       in
       {
