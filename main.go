@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"charm.land/log/v2"
 	"github.com/spf13/cobra"
 )
 
@@ -67,7 +68,7 @@ func rootCmdExecute(cmd *cobra.Command, args []string) error {
 		if err != nil {
 			return fmt.Errorf("failed to perform OCR on image %s: %v", image.GetPath(), err)
 		}
-		fmt.Printf("Extracted text from %s:\n%s\n", image.GetPath(), content)
+		log.Infof("Extracted text from %s:\n%s\n", image.GetPath(), content)
 	}
 
 	return nil

@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"charm.land/log/v2"
 )
 
 type TesseractClient struct {
@@ -34,7 +36,7 @@ func (c *TesseractClient) ExtractImages() ([]*Image, error) {
 
 	var images []*Image
 	for _, file := range files {
-		fmt.Println("Extracted image:", file)
+		log.Infof("Extracted image: %s", file)
 		image, err := toImage(file)
 		if err != nil {
 			return nil, fmt.Errorf("failed to extract metadata from image %s: %v", file, err)
@@ -124,11 +126,11 @@ func toImage(imagePath string) (*Image, error) {
 func tryFixingRotation(image *Image) error {
 	for range 10 {
 		if !needsToFixRotation(image) {
-			fmt.Println("No rotation fix needed for image:", image.Path)
+			log.Infof("No rotation fix needed for image: %s", image.Path)
 			return nil
 		}
 
-		fmt.Println("Fixing rotation for image:", image.Path)
+		log.Infof("Fixing rotation for image: %s", image.Path)
 
 		rotatedPath, err := magick.RotateImage(image.Path, image.Rotate)
 		if err != nil {
