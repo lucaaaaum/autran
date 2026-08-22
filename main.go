@@ -78,6 +78,6 @@ func main() {
 	rootCmd.Flags().StringP(InputFlag, InputFlagShort, "", "Path to the input PDF file")
 	rootCmd.Flags().StringP(LanguageFlag, LanguageFlagShort, LanguageFlagDefault, "Tesseract language code to use for OCR (e.g. eng, por)")
 	if err := rootCmd.Execute(); err != nil {
-		panic(err)
+		log.Fatalf("Error executing command: %v", err)
 	}
 }
