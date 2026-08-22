@@ -5,6 +5,9 @@
 .direnv
 .envrc
 
+### autran ###
+.libshim
+
 ### Git ###
 # Created by git for backups. To disable backups in Git:
 # $ git config --global mergetool.keepBackup false
