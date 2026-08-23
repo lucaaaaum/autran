@@ -1,5 +1,9 @@
 package tesseract
 
+import (
+	"github.com/PuerkitoBio/goquery"
+)
+
 type OCRPage struct {
 	Id         string
 	ImagePath  string
