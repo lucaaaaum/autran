@@ -2,12 +2,10 @@ package tesseract
 
 import (
 	"autran/internal/magick"
-	"autran/internal/utils"
+	"autran/internal/pdf"
 	"bufio"
-	"errors"
 	"fmt"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -40,7 +38,7 @@ func (c *TesseractClient) SetProgressCallback(callback func(progressType Progres
 }
 
 func (c *TesseractClient) ExtractImages() ([]*Image, error) {
-	files, err := c.extractImagesFromPDF()
+	files, err := pdf.ExtractImagesFromPDF(c.pdfPath, c.tmpDir)
 	if err != nil {
 		return nil, err
 	}
@@ -63,28 +61,6 @@ func (c *TesseractClient) ExtractImages() ([]*Image, error) {
 	}
 
 	return images, nil
-}
-
-func (c *TesseractClient) extractImagesFromPDF() ([]string, error) {
-	fileName := utils.GetFilenameWithoutExtension(c.pdfPath)
-	prefix := filepath.Join(c.tmpDir, fileName)
-
-	cmd := exec.Command("pdfimages", "-all", "-print-filenames", c.pdfPath, prefix)
-	err := cmd.Run()
-	if err != nil {
-		return nil, fmt.Errorf("failed to extract images from PDF: %v", err)
-	}
-
-	files, err := filepath.Glob(prefix + "*")
-	if err != nil {
-		return nil, fmt.Errorf("failed to list extracted images: %v", err)
-	}
-
-	if len(files) == 0 {
-		return nil, errors.New("no images were extracted from the PDF")
-	}
-
-	return files, nil
 }
 
 func toImage(imagePath string) (*Image, error) {
