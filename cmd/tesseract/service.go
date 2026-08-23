@@ -14,10 +14,17 @@ import (
 	"charm.land/log/v2"
 )
 
+type ProgressType int
+const (
+	ProgressExtractingImages ProgressType = iota
+	ProgressExtractingText
+)
+
 type TesseractClient struct {
-	pdfPath  string
-	tmpDir   string
-	language string
+	pdfPath    string
+	tmpDir     string
+	language   string
+	onProgress func(progressType ProgressType)
 }
 
 func NewTesseractClient(pdfPath string, tmpDir string, language string) *TesseractClient {
@@ -26,6 +33,10 @@ func NewTesseractClient(pdfPath string, tmpDir string, language string) *Tessera
 		tmpDir:   tmpDir,
 		language: language,
 	}
+}
+
+func (c *TesseractClient) SetProgressCallback(callback func(progressType ProgressType)) {
+	c.onProgress = callback
 }
 
 func (c *TesseractClient) ExtractImages() ([]*Image, error) {
@@ -48,6 +59,7 @@ func (c *TesseractClient) ExtractImages() ([]*Image, error) {
 		}
 
 		images = append(images, image)
+		c.onProgress(ProgressExtractingImages)
 	}
 
 	return images, nil
