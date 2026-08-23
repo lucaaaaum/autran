@@ -13,8 +13,10 @@ import (
 )
 
 type ProgressType int
+
 const (
 	ProgressExtractingImages ProgressType = iota
+	ProgressFixingRotation
 	ProgressExtractingText
 )
 
@@ -22,7 +24,7 @@ type TesseractClient struct {
 	pdfPath    string
 	tmpDir     string
 	language   string
-	onProgress func(progressType ProgressType)
+	onProgress func(progressType ProgressType, amount int)
 }
 
 func NewTesseractClient(pdfPath string, tmpDir string, language string) *TesseractClient {
@@ -33,34 +35,53 @@ func NewTesseractClient(pdfPath string, tmpDir string, language string) *Tessera
 	}
 }
 
-func (c *TesseractClient) SetProgressCallback(callback func(progressType ProgressType)) {
+func (c *TesseractClient) SetProgressCallback(callback func(progressType ProgressType, amount int)) {
 	c.onProgress = callback
 }
 
-func (c *TesseractClient) ExtractImages() ([]*Image, error) {
+func (c *TesseractClient) PredictedAmountOfSteps() (int, error) {
+	amountOfPages, err := pdf.GetNumberOfPagesFromPDFFile(c.pdfPath)
+	if err != nil {
+		return 0, fmt.Errorf("failed to get number of pages from PDF: %v", err)
+	}
+
+	// Each page will have three steps: extracting images, fixing rotation and extracting text
+	// On the worst case scenario, it'll take 10 steps to fix the rotation of each image, so we multiply by 10 for the worst case scenario
+	return amountOfPages * 12, nil
+}
+
+func (c *TesseractClient) OCR() ([]string, error) {
 	files, err := pdf.ExtractImagesFromPDF(c.pdfPath, c.tmpDir)
 	if err != nil {
 		return nil, err
 	}
 
-	var images []*Image
+	var texts []string
 	for _, file := range files {
 		log.Infof("Extracted image: %s", file)
 		image, err := toImage(file)
 		if err != nil {
 			return nil, fmt.Errorf("failed to extract metadata from image %s: %v", file, err)
 		}
+		c.onProgress(ProgressExtractingImages, 1)
 
-		err = tryFixingRotation(image)
+		amount, err := c.tryFixingRotation(image)
 		if err != nil {
 			return nil, fmt.Errorf("failed to fix rotation for image %s: %v", file, err)
 		}
+		amountLeft := 10 - amount
+		c.onProgress(ProgressFixingRotation, amountLeft)
 
-		images = append(images, image)
-		c.onProgress(ProgressExtractingImages)
+		text, err := c.ocrImage(image)
+		if err != nil {
+			return nil, fmt.Errorf("failed to perform OCR on image %s: %v", file, err)
+		}
+		c.onProgress(ProgressExtractingText, 1)
+
+		texts = append(texts, text)
 	}
 
-	return images, nil
+	return texts, nil
 }
 
 func toImage(imagePath string) (*Image, error) {
@@ -111,23 +132,23 @@ func toImage(imagePath string) (*Image, error) {
 	return &info, nil
 }
 
-func tryFixingRotation(image *Image) error {
-	for range 10 {
+func (c *TesseractClient) tryFixingRotation(image *Image) (int, error) {
+	for i := range 10 {
 		if !needsToFixRotation(image) {
 			log.Infof("No rotation fix needed for image: %s", image.Path)
-			return nil
+			return i, nil
 		}
 
-		log.Infof("Fixing rotation for image: %s", image.Path)
+		log.Infof("Attempt %v at fixing rotation for image: %s", i, image.Path)
 
 		rotatedPath, err := magick.RotateImage(image.Path, image.Rotate)
 		if err != nil {
-			return fmt.Errorf("failed to rotate image %s: %v", image.Path, err)
+			return 0, fmt.Errorf("failed to rotate image %s: %v", image.Path, err)
 		}
 
 		rotatedImage, err := toImage(rotatedPath)
 		if err != nil {
-			return fmt.Errorf("failed to extract metadata from rotated image %s: %v", rotatedPath, err)
+			return 0, fmt.Errorf("failed to extract metadata from rotated image %s: %v", rotatedPath, err)
 		}
 
 		image.FixedPath = rotatedPath
@@ -136,16 +157,18 @@ func tryFixingRotation(image *Image) error {
 		image.OrientationConfidence = rotatedImage.OrientationConfidence
 		image.Script = rotatedImage.Script
 		image.ScriptConfidence = rotatedImage.ScriptConfidence
+
+		c.onProgress(ProgressFixingRotation, 1)
 	}
 
-	return fmt.Errorf("failed to fix rotation for image %s after multiple attempts", image.Path)
+	return 0, fmt.Errorf("failed to fix rotation for image %s after multiple attempts", image.Path)
 }
 
 func needsToFixRotation(info *Image) bool {
 	return (info.Orientation != 0 && info.OrientationConfidence >= 0.5) || (info.ScriptConfidence <= 0.5)
 }
 
-func (c *TesseractClient) OCRImage(image *Image) (string, error) {
+func (c *TesseractClient) ocrImage(image *Image) (string, error) {
 	path := image.GetPath()
 	cmd := exec.Command("tesseract", path, "-", "-l", c.language, "hocr")
 	out, err := cmd.CombinedOutput()
