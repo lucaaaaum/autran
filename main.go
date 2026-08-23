@@ -88,7 +88,12 @@ func rootCmdExecute(cmd *cobra.Command, args []string) error {
 		}
 
 		for _, text := range texts {
-			log.Infof("Extracted text: %s", text)
+			parsedPage, err := tesseract.ParseFromHTML(text)
+			if err != nil {
+				err = fmt.Errorf("failed to parse OCR data from HTML: %v", err)
+				p.Send(tui.DoneMsg{Err: err})
+			}
+			log.Infof("Parsed OCR page with ID: %s", parsedPage.Id)
 		}
 
 		p.Send(tui.DoneMsg{Err: nil})
