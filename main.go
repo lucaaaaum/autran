@@ -60,36 +60,35 @@ func rootCmdExecute(cmd *cobra.Command, args []string) error {
 	}
 	log.Infof("Number of pages in PDF: %d", numberOfPages)
 
-	model := tui.NewModel(numberOfPages * 2)
+	tmpDir, err := os.MkdirTemp("", "autran")
+	if err != nil {
+		return fmt.Errorf("failed to create temporary directory: %v", err)
+	}
+	defer os.RemoveAll(tmpDir)
+	client := tesseract.NewTesseractClient(inputFile, tmpDir, language)
+
+	predictedAmountOfSteps, err := client.PredictedAmountOfSteps()
+	if err != nil {
+		return fmt.Errorf("failed to predict amount of steps: %v", err)
+	}
+
+	model := tui.NewModel(predictedAmountOfSteps)
 
 	p := tea.NewProgram(model)
 	log.SetOutput(tui.NewLogWriter(p))
+	client.SetProgressCallback(func(progressType tesseract.ProgressType, amount int) {
+		p.Send(tui.ProgressMsg{Amount: amount})
+	})
 
 	go func() {
-		tmpDir, err := os.MkdirTemp("", "autran")
-		if err != nil {
-			err = fmt.Errorf("failed to create temporary directory: %v", err)
-			p.Send(tui.DoneMsg{Err: err})
-		}
-		defer os.RemoveAll(tmpDir)
-
-		client := tesseract.NewTesseractClient(inputFile, tmpDir, language)
-		client.SetProgressCallback(func(progressType tesseract.ProgressType) {
-			p.Send(tui.ProgressMsg{Amount: 1})
-		})
-		images, err := client.ExtractImages()
+		texts, err := client.OCR()
 		if err != nil {
 			err = fmt.Errorf("failed to extract images from PDF: %v", err)
 			p.Send(tui.DoneMsg{Err: err})
 		}
 
-		for _, image := range images {
-			content, err := client.OCRImage(image)
-			if err != nil {
-				err = fmt.Errorf("failed to perform OCR on image %s: %v", image.GetPath(), err)
-				p.Send(tui.DoneMsg{Err: err})
-			}
-			log.Infof("Extracted text from %s:\n%s\n", image.GetPath(), content)
+		for _, text := range texts {
+			log.Infof("Extracted text: %s", text)
 		}
 
 		p.Send(tui.DoneMsg{Err: nil})
