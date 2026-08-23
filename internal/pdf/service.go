@@ -14,8 +14,8 @@ func GetNumberOfPagesFromPDFFile(pdfPath string) (int, error) {
 	}
 
 	var numPages int
-	lines := strings.Split(string(output), "\n")
-	for _, line := range lines {
+	lines := strings.SplitSeq(string(output), "\n")
+	for line := range lines {
 		if strings.HasPrefix(line, "Pages:") {
 			fmt.Sscanf(line, "Pages: %d", &numPages)
 			break
