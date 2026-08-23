@@ -1,8 +1,8 @@
 package main
 
 import (
-	"autran/cmd/pdf"
-	"autran/cmd/tesseract"
+	"autran/internal/pdf"
+	"autran/internal/tesseract"
 	"errors"
 	"fmt"
 	"os"

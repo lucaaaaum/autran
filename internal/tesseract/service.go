@@ -1,8 +1,8 @@
 package tesseract
 
 import (
-	"autran/cmd/magick"
-	"autran/cmd/utils"
+	"autran/internal/magick"
+	"autran/internal/utils"
 	"bufio"
 	"errors"
 	"fmt"

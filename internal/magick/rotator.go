@@ -1,7 +1,7 @@
 package magick
 
 import (
-	"autran/cmd/utils"
+	"autran/internal/utils"
 	"fmt"
 	"os/exec"
 	"path/filepath"
