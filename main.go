@@ -33,6 +33,9 @@ const (
 	LanguageFlagShort   = "l"
 	LanguageFlagDefault = "por"
 
+	AuthorNameFlag      = "author"
+	AuthorNameFlagShort = "a"
+
 	OCRPagesDir = "OCRPages"
 )
 
@@ -121,14 +124,37 @@ func rootCmdExecute(cmd *cobra.Command, args []string) error {
 				parsedPages = append(parsedPages, parsedPage)
 			}
 		}
-		author, err := epub.ExtractAuthorFromOCRPages(parsedPages)
+		authorName, err := cmd.Flags().GetString(AuthorNameFlag)
 		if err != nil {
-			err = fmt.Errorf("failed to extract author from OCR pages: %v", err)
+			err = fmt.Errorf("failed to get author name from flags: %v", err)
 			p.Send(tui.DoneMsg{Err: err})
 			return
 		}
 
-		log.Infof("Extracted author: %s", author)
+		if authorName == "" {
+			authorName, err = epub.ExtractAuthorFromOCRPages(parsedPages)
+			if err != nil {
+				err = fmt.Errorf("failed to extract author from OCR pages: %v", err)
+				p.Send(tui.DoneMsg{Err: err})
+				return
+			}
+			log.Infof("Extracted author: %s", authorName)
+		}
+
+		e, err := epub.NewEpub(bookName, authorName, parsedPages)
+		if err != nil {
+			err = fmt.Errorf("failed to build EPUB: %v", err)
+			p.Send(tui.DoneMsg{Err: err})
+			return
+		}
+
+		outputPath := bookName + ".epub"
+		if err := e.Write(outputPath); err != nil {
+			err = fmt.Errorf("failed to write EPUB: %v", err)
+			p.Send(tui.DoneMsg{Err: err})
+			return
+		}
+		log.Infof("Wrote EPUB to %s", outputPath)
 
 		p.Send(tui.DoneMsg{Err: nil})
 	}()
@@ -186,6 +212,7 @@ func loadCachedOCRPages(bookName string) ([]*tesseract.OCRPage, error) {
 func main() {
 	rootCmd.Flags().StringP(InputFlag, InputFlagShort, "", "Path to the input PDF file")
 	rootCmd.Flags().StringP(LanguageFlag, LanguageFlagShort, LanguageFlagDefault, "Tesseract language code to use for OCR (e.g. eng, por)")
+	rootCmd.Flags().StringP(AuthorNameFlag, AuthorNameFlagShort, "", "Author name to use for the EPUB metadata. If not provided, the author will be extracted from the OCR pages.")
 	if err := rootCmd.Execute(); err != nil {
 		log.Fatalf("Error executing command: %v", err)
 	}
