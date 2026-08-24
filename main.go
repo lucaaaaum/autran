@@ -4,10 +4,13 @@ import (
 	"autran/internal/pdf"
 	"autran/internal/tesseract"
 	"autran/internal/tui"
+	"autran/internal/utils"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/log/v2"
@@ -28,6 +31,8 @@ const (
 	LanguageFlag        = "language"
 	LanguageFlagShort   = "l"
 	LanguageFlagDefault = "por"
+
+	OCRPagesDir = "OCRPages"
 )
 
 func rootCmdExecute(cmd *cobra.Command, args []string) error {
@@ -36,7 +41,7 @@ func rootCmdExecute(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	language, err := cmd.Flags().GetString(LanguageFlag)
+	lang, err := cmd.Flags().GetString(LanguageFlag)
 	if err != nil {
 		return err
 	}
@@ -60,12 +65,13 @@ func rootCmdExecute(cmd *cobra.Command, args []string) error {
 	}
 	log.Infof("Number of pages in PDF: %d", numberOfPages)
 
-	tmpDir, err := os.MkdirTemp("", "autran")
-	if err != nil {
+	bookName := utils.GetFilenameWithoutExtension(inputFile)
+
+	tmpDir := filepath.Join(os.TempDir(), "autran", bookName)
+	if err := os.MkdirAll(tmpDir, 0755); err != nil {
 		return fmt.Errorf("failed to create temporary directory: %v", err)
 	}
-	defer os.RemoveAll(tmpDir)
-	client := tesseract.NewTesseractClient(inputFile, tmpDir, language)
+	client := tesseract.NewTesseractClient(inputFile, tmpDir, lang)
 
 	predictedAmountOfSteps, err := client.PredictedAmountOfSteps()
 	if err != nil {
@@ -81,19 +87,38 @@ func rootCmdExecute(cmd *cobra.Command, args []string) error {
 	})
 
 	go func() {
-		texts, err := client.OCR()
+		parsedPages, err := loadCachedOCRPages(bookName)
 		if err != nil {
-			err = fmt.Errorf("failed to extract images from PDF: %v", err)
-			p.Send(tui.DoneMsg{Err: err})
+			log.Errorf("Failed to load cached OCR pages: %v", err)
 		}
 
-		for _, text := range texts {
-			parsedPage, err := tesseract.ParseFromHTML(text)
+		if len(parsedPages) > 0 {
+			log.Infof("Found %d cached OCR pages for %q, skipping OCR", len(parsedPages), bookName)
+			p.Send(tui.ProgressMsg{Amount: predictedAmountOfSteps})
+		} else {
+			texts, err := client.OCR()
 			if err != nil {
-				err = fmt.Errorf("failed to parse OCR data from HTML: %v", err)
+				err = fmt.Errorf("failed to extract images from PDF: %v", err)
 				p.Send(tui.DoneMsg{Err: err})
+				return
 			}
-			log.Infof("Parsed OCR page with ID: %s", parsedPage.Id)
+
+			parsedPages = make([]*tesseract.OCRPage, 0, len(texts))
+			for _, text := range texts {
+				parsedPage, err := tesseract.ParseFromHTML(text)
+				if err != nil {
+					err = fmt.Errorf("failed to parse OCR data from HTML: %v", err)
+					p.Send(tui.DoneMsg{Err: err})
+					return
+				}
+				log.Infof("Parsed OCR page with ID: %s", parsedPage.Id)
+
+				if err := writeOCRPageToJSON(parsedPage); err != nil {
+					log.Errorf("Failed to write OCR page to JSON: %v", err)
+				}
+
+				parsedPages = append(parsedPages, parsedPage)
+			}
 		}
 
 		p.Send(tui.DoneMsg{Err: nil})
@@ -104,6 +129,49 @@ func rootCmdExecute(cmd *cobra.Command, args []string) error {
 	}
 
 	return nil
+}
+
+func writeOCRPageToJSON(page *tesseract.OCRPage) error {
+	if err := os.MkdirAll(OCRPagesDir, 0755); err != nil {
+		return err
+	}
+
+	data, err := json.MarshalIndent(page, "", "  ")
+	if err != nil {
+		return err
+	}
+
+	name := utils.GetFilenameWithoutExtension(page.ImagePath)
+	path := filepath.Join(OCRPagesDir, fmt.Sprintf("%s.json", name))
+	return os.WriteFile(path, data, 0644)
+}
+
+// loadCachedOCRPages returns previously parsed OCR pages for bookName found
+// under OCRPagesDir, sorted by page order. It returns a nil slice (not an
+// error) when no cache exists yet.
+func loadCachedOCRPages(bookName string) ([]*tesseract.OCRPage, error) {
+	pattern := filepath.Join(OCRPagesDir, fmt.Sprintf("%s-*.json", bookName))
+	matches, err := filepath.Glob(pattern)
+	if err != nil {
+		return nil, fmt.Errorf("failed to glob cached OCR pages: %v", err)
+	}
+	sort.Strings(matches)
+
+	pages := make([]*tesseract.OCRPage, 0, len(matches))
+	for _, match := range matches {
+		data, err := os.ReadFile(match)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read cached OCR page %s: %v", match, err)
+		}
+
+		var page tesseract.OCRPage
+		if err := json.Unmarshal(data, &page); err != nil {
+			return nil, fmt.Errorf("failed to parse cached OCR page %s: %v", match, err)
+		}
+		pages = append(pages, &page)
+	}
+
+	return pages, nil
 }
 
 func main() {
