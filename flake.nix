@@ -27,6 +27,7 @@
           poppler-utils
           tesseract
           imagemagick
+          epubcheck
         ];
       in
       {
