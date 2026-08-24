@@ -1,6 +1,7 @@
 package tesseract
 
 import (
+	"autran/internal/utils"
 	"fmt"
 	"strconv"
 	"strings"
@@ -12,44 +13,34 @@ import (
 type OCRPage struct {
 	Id         string
 	ImagePath  string
-	Resolution vector2D
-	BBox       bbox
+	Resolution utils.Vector2D
+	BBox       utils.Box
 	Areas      []*OCRArea
 }
 
 type OCRArea struct {
 	Id         string
-	BBox       bbox
-	Paragraphs []*OCRPar
+	BBox       utils.Box
+	Paragraphs []*OCRParagraph
 }
 
-type OCRPar struct {
+type OCRParagraph struct {
 	Id       string
 	Language string
-	BBox     bbox
+	BBox     utils.Box
 	Lines    []*OCRLine
 }
 
 type OCRLine struct {
 	Id    string
-	BBox  bbox
+	BBox  utils.Box
 	Words []*OCRWord
 }
 
 type OCRWord struct {
 	Id   string
-	BBox bbox
+	BBox utils.Box
 	Word string
-}
-
-type bbox struct {
-	Initial vector2D
-	Final   vector2D
-}
-
-type vector2D struct {
-	X int
-	Y int
 }
 
 func ParseFromHTML(html string) (*OCRPage, error) {
@@ -96,15 +87,15 @@ func parsePage(pageSelection *goquery.Selection) (*OCRPage, error) {
 	return ocrPage, nil
 }
 
-func parsePageTitle(title string) (string, bbox, vector2D, error) {
+func parsePageTitle(title string) (string, utils.Box, utils.Vector2D, error) {
 	elements := strings.Split(title, ";")
 	if len(elements) < 3 {
-		return "", bbox{}, vector2D{}, fmt.Errorf("invalid title format: %s", title)
+		return "", utils.Box{}, utils.Vector2D{}, fmt.Errorf("invalid title format: %s", title)
 	}
 
 	path := ""
-	bbox := bbox{}
-	resolution := vector2D{}
+	bbox := utils.Box{}
+	resolution := utils.Vector2D{}
 
 	for _, element := range elements {
 		keyAndValue := strings.SplitN(strings.TrimSpace(element), " ", 2)
@@ -136,49 +127,49 @@ func parsePageTitle(title string) (string, bbox, vector2D, error) {
 	return path, bbox, resolution, nil
 }
 
-func parseBBox(bboxStr string) (bbox, error) {
+func parseBBox(bboxStr string) (utils.Box, error) {
 	coords := strings.Split(bboxStr, " ")
 	if len(coords) != 4 {
-		return bbox{}, fmt.Errorf("invalid bbox format: %s", bboxStr)
+		return utils.Box{}, fmt.Errorf("invalid bbox format: %s", bboxStr)
 	}
 
-	var b bbox
+	var b utils.Box 
 	var err error
-	b.Initial.X, err = strconv.Atoi(coords[0])
+	b.Initial.X, err = strconv.ParseFloat(coords[0], 64)
 	if err != nil {
-		return bbox{}, fmt.Errorf("invalid initial X coordinate: %v", err)
+		return utils.Box{}, fmt.Errorf("invalid initial X coordinate: %v", err)
 	}
-	b.Initial.Y, err = strconv.Atoi(coords[1])
+	b.Initial.Y, err = strconv.ParseFloat(coords[1], 64)
 	if err != nil {
-		return bbox{}, fmt.Errorf("invalid initial Y coordinate: %v", err)
+		return utils.Box{}, fmt.Errorf("invalid initial Y coordinate: %v", err)
 	}
-	b.Final.X, err = strconv.Atoi(coords[2])
+	b.Final.X, err = strconv.ParseFloat(coords[2], 64)
 	if err != nil {
-		return bbox{}, fmt.Errorf("invalid final X coordinate: %v", err)
+		return utils.Box{}, fmt.Errorf("invalid final X coordinate: %v", err)
 	}
-	b.Final.Y, err = strconv.Atoi(coords[3])
+	b.Final.Y, err = strconv.ParseFloat(coords[3], 64)
 	if err != nil {
-		return bbox{}, fmt.Errorf("invalid final Y coordinate: %v", err)
+		return utils.Box{}, fmt.Errorf("invalid final Y coordinate: %v", err)
 	}
 
 	return b, nil
 }
 
-func parseVector2D(vectorStr string) (vector2D, error) {
+func parseVector2D(vectorStr string) (utils.Vector2D, error) {
 	coords := strings.Split(vectorStr, " ")
 	if len(coords) != 2 {
-		return vector2D{}, fmt.Errorf("invalid vector format: %s", vectorStr)
+		return utils.Vector2D{}, fmt.Errorf("invalid vector format: %s", vectorStr)
 	}
 
-	var v vector2D
+	var v utils.Vector2D
 	var err error
-	v.X, err = strconv.Atoi(coords[0])
+	v.X, err = strconv.ParseFloat(coords[0], 64)
 	if err != nil {
-		return vector2D{}, fmt.Errorf("invalid X coordinate: %v", err)
+		return utils.Vector2D{}, fmt.Errorf("invalid X coordinate: %v", err)
 	}
-	v.Y, err = strconv.Atoi(coords[1])
+	v.Y, err = strconv.ParseFloat(coords[1], 64)
 	if err != nil {
-		return vector2D{}, fmt.Errorf("invalid Y coordinate: %v", err)
+		return utils.Vector2D{}, fmt.Errorf("invalid Y coordinate: %v", err)
 	}
 
 	return v, nil
@@ -196,7 +187,7 @@ func parseArea(areaSelection *goquery.Selection) (*OCRArea, error) {
 		return nil, fmt.Errorf("failed to parse area title: %v", err)
 	}
 
-	paragraphs := make([]*OCRPar, 0)
+	paragraphs := make([]*OCRParagraph, 0)
 	areaSelection.Find("p.ocr_par").Each(func(i int, parSelection *goquery.Selection) {
 		par, err := parseParagraph(parSelection)
 		if err != nil {
@@ -207,20 +198,21 @@ func parseArea(areaSelection *goquery.Selection) (*OCRArea, error) {
 	})
 
 	area := &OCRArea{
-		Id:   areaSelection.AttrOr("id", ""),
-		BBox: bbox,
+		Id:         areaSelection.AttrOr("id", ""),
+		BBox:       bbox,
+		Paragraphs: paragraphs,
 	}
 
 	return area, nil
 }
 
-func parseAreaTitle(title string) (bbox, error) {
+func parseAreaTitle(title string) (utils.Box, error) {
 	elements := strings.Split(title, ";")
 	if len(elements) < 1 {
-		return bbox{}, fmt.Errorf("invalid title format: %s", title)
+		return utils.Box{}, fmt.Errorf("invalid title format: %s", title)
 	}
 
-	bbox := bbox{}
+	bbox := utils.Box{}
 
 	for _, element := range elements {
 		keyAndValue := strings.SplitN(strings.TrimSpace(element), " ", 2)
@@ -243,7 +235,7 @@ func parseAreaTitle(title string) (bbox, error) {
 	return bbox, nil
 }
 
-func parseParagraph(parSelection *goquery.Selection) (*OCRPar, error) {
+func parseParagraph(parSelection *goquery.Selection) (*OCRParagraph, error) {
 	log.Info("Parsing OCR paragraph")
 	titleAttr := parSelection.AttrOr("title", "")
 	if titleAttr == "" {
@@ -265,7 +257,7 @@ func parseParagraph(parSelection *goquery.Selection) (*OCRPar, error) {
 		lines = append(lines, line)
 	})
 
-	par := &OCRPar{
+	par := &OCRParagraph{
 		Id:       parSelection.AttrOr("id", ""),
 		Language: parSelection.AttrOr("lang", ""),
 		BBox:     bbox,
@@ -275,13 +267,13 @@ func parseParagraph(parSelection *goquery.Selection) (*OCRPar, error) {
 	return par, nil
 }
 
-func parseParagraphTitle(title string) (bbox, error) {
+func parseParagraphTitle(title string) (utils.Box, error) {
 	elements := strings.Split(title, ";")
 	if len(elements) < 1 {
-		return bbox{}, fmt.Errorf("invalid title format: %s", title)
+		return utils.Box{}, fmt.Errorf("invalid title format: %s", title)
 	}
 
-	bbox := bbox{}
+	bbox := utils.Box{}
 
 	for _, element := range elements {
 		keyAndValue := strings.SplitN(strings.TrimSpace(element), " ", 2)
@@ -335,13 +327,13 @@ func parseLine(lineSelection *goquery.Selection) (*OCRLine, error) {
 	return line, nil
 }
 
-func parseLineTitle(title string) (bbox, error) {
+func parseLineTitle(title string) (utils.Box, error) {
 	elements := strings.Split(title, ";")
 	if len(elements) < 1 {
-		return bbox{}, fmt.Errorf("invalid title format: %s", title)
+		return utils.Box{}, fmt.Errorf("invalid title format: %s", title)
 	}
 
-	bbox := bbox{}
+	bbox := utils.Box{}
 
 	for _, element := range elements {
 		keyAndValue := strings.SplitN(strings.TrimSpace(element), " ", 2)
@@ -385,13 +377,13 @@ func parseWord(wordSelection *goquery.Selection) (*OCRWord, error) {
 	return word, nil
 }
 
-func parseWordTitle(title string) (bbox, error) {
+func parseWordTitle(title string) (utils.Box, error) {
 	elements := strings.Split(title, ";")
 	if len(elements) < 1 {
-		return bbox{}, fmt.Errorf("invalid title format: %s", title)
+		return utils.Box{}, fmt.Errorf("invalid title format: %s", title)
 	}
 
-	bbox := bbox{}
+	bbox := utils.Box{}
 
 	for _, element := range elements {
 		keyAndValue := strings.SplitN(strings.TrimSpace(element), " ", 2)
