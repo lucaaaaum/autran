@@ -33,14 +33,18 @@ func ExtractImagesFromPDF(pdfPath string, outputDir string) ([]string, error) {
 	prefix := filepath.Join(outputDir, fileName)
 
 	cmd := exec.Command("pdfimages", "-all", "-print-filenames", pdfPath, prefix)
-	err := cmd.Run()
+	output, err := cmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("failed to extract images from PDF: %v", err)
 	}
 
-	files, err := filepath.Glob(prefix + "*")
-	if err != nil {
-		return nil, fmt.Errorf("failed to list extracted images: %v", err)
+	var files []string
+	lines := strings.SplitSeq(strings.TrimSpace(string(output)), "\n")
+	for line := range lines {
+		line = strings.TrimSpace(line)
+		if line != "" {
+			files = append(files, line)
+		}
 	}
 
 	if len(files) == 0 {
