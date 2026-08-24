@@ -1,6 +1,7 @@
 package main
 
 import (
+	"autran/internal/epub"
 	"autran/internal/pdf"
 	"autran/internal/tesseract"
 	"autran/internal/tui"
@@ -120,6 +121,14 @@ func rootCmdExecute(cmd *cobra.Command, args []string) error {
 				parsedPages = append(parsedPages, parsedPage)
 			}
 		}
+		author, err := epub.ExtractAuthorFromOCRPages(parsedPages)
+		if err != nil {
+			err = fmt.Errorf("failed to extract author from OCR pages: %v", err)
+			p.Send(tui.DoneMsg{Err: err})
+			return
+		}
+
+		log.Infof("Extracted author: %s", author)
 
 		p.Send(tui.DoneMsg{Err: nil})
 	}()
