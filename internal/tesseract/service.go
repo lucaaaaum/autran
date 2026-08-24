@@ -141,7 +141,7 @@ func (c *TesseractClient) tryFixingRotation(image *Image) (int, error) {
 
 		log.Infof("Attempt %v at fixing rotation for image: %s", i, image.Path)
 
-		rotatedPath, err := magick.RotateImage(image.Path, image.Rotate)
+		rotatedPath, err := magick.RotateImage(image.GetPath(), image.Rotate)
 		if err != nil {
 			return 0, fmt.Errorf("failed to rotate image %s: %v", image.Path, err)
 		}
@@ -165,7 +165,7 @@ func (c *TesseractClient) tryFixingRotation(image *Image) (int, error) {
 }
 
 func needsToFixRotation(info *Image) bool {
-	return (info.Orientation != 0 && info.OrientationConfidence >= 0.5) || (info.ScriptConfidence <= 0.5)
+	return info.Orientation != 0 && info.OrientationConfidence >= 0.5
 }
 
 func (c *TesseractClient) ocrImage(image *Image) (string, error) {
