@@ -28,6 +28,7 @@
           tesseract
           imagemagick
           epubcheck
+          readest
         ];
       in
       {
