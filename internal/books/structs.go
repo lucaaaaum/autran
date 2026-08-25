@@ -34,14 +34,16 @@ func FromOCRPages(pages []*tesseract.OCRPage, title, author string, chaptersName
 	book := &Book{}
 	var err error
 
-	if title == "" {
+	book.Title = title
+	if book.Title == "" {
 		book.Title, err = extractTitle(pages)
 		if err != nil {
 			return nil, err
 		}
 	}
 
-	if author == "" {
+	book.Author = author
+	if book.Author == "" {
 		book.Author, err = extractAuthor(pages)
 		if err != nil {
 			return nil, err
