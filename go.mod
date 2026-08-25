@@ -5,10 +5,19 @@ go 1.26.5
 require (
 	charm.land/bubbles/v2 v2.2.0
 	charm.land/log/v2 v2.0.0
+	github.com/PuerkitoBio/goquery v1.12.0
+	github.com/go-shiori/go-epub v1.2.1
 	github.com/spf13/cobra v1.10.2
 )
 
-require github.com/charmbracelet/harmonica v0.2.0 // indirect
+require (
+	github.com/andybalholm/cascadia v1.3.3 // indirect
+	github.com/charmbracelet/harmonica v0.2.0 // indirect
+	github.com/gabriel-vasile/mimetype v1.4.3 // indirect
+	github.com/gofrs/uuid/v5 v5.0.0 // indirect
+	github.com/vincent-petithory/dataurl v1.0.0 // indirect
+	golang.org/x/net v0.52.0 // indirect
+)
 
 require (
 	charm.land/bubbletea/v2 v2.0.9
