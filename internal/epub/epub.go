@@ -1,11 +1,10 @@
 package epub
 
 import (
-	"autran/internal/tesseract"
+	"autran/internal/books"
 	"bytes"
 	"fmt"
 	"html/template"
-	"strings"
 
 	goEpub "github.com/go-shiori/go-epub"
 )
@@ -23,23 +22,21 @@ type pageData struct {
 	Paragraphs []string
 }
 
-func NewEpub(title, author string, pages []*tesseract.OCRPage) (*goEpub.Epub, error) {
-	e, err := goEpub.NewEpub(title)
+func NewEpub(book *books.Book) (*goEpub.Epub, error) {
+	e, err := goEpub.NewEpub(book.Title)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create new EPUB: %w", err)
 	}
 
-	e.SetAuthor(author)
+	e.SetAuthor(book.Author)
 
-	for i, page := range pages {
-		sectionTitle := fmt.Sprintf("Page %d", i+1)
-
-		body, err := renderPage(page, sectionTitle)
+	for i, chapter := range book.Chapters {
+		body, err := renderChapter(chapter)
 		if err != nil {
-			return nil, fmt.Errorf("failed to render page %d: %w", i+1, err)
+			return nil, fmt.Errorf("failed to render chapter %d: %w", i+1, err)
 		}
 
-		if _, err := e.AddSection(body, sectionTitle, "", ""); err != nil {
+		if _, err := e.AddSection(body, chapter.Title, "", ""); err != nil {
 			return nil, fmt.Errorf("failed to add section to EPUB: %w", err)
 		}
 	}
@@ -47,10 +44,10 @@ func NewEpub(title, author string, pages []*tesseract.OCRPage) (*goEpub.Epub, er
 	return e, nil
 }
 
-func renderPage(page *tesseract.OCRPage, title string) (string, error) {
+func renderChapter(chapter books.Chapter) (string, error) {
 	data := pageData{
-		Title:      title,
-		Paragraphs: paragraphsFromPage(page),
+		Title:      chapter.Title,
+		Paragraphs: paragraphsFromChapter(chapter),
 	}
 
 	var buf bytes.Buffer
@@ -61,26 +58,13 @@ func renderPage(page *tesseract.OCRPage, title string) (string, error) {
 	return buf.String(), nil
 }
 
-func paragraphsFromPage(page *tesseract.OCRPage) []string {
-	paragraphs := make([]string, 0)
-	for _, area := range page.Areas {
-		for _, paragraph := range area.Paragraphs {
-			text := paragraphText(paragraph)
-			if text == "" {
-				continue
-			}
-			paragraphs = append(paragraphs, text)
+func paragraphsFromChapter(chapter books.Chapter) []string {
+	paragraphs := make([]string, 0, len(chapter.Paragraphs))
+	for _, paragraph := range chapter.Paragraphs {
+		if paragraph.Text == "" {
+			continue
 		}
+		paragraphs = append(paragraphs, paragraph.Text)
 	}
 	return paragraphs
-}
-
-func paragraphText(paragraph *tesseract.OCRParagraph) string {
-	words := make([]string, 0)
-	for _, line := range paragraph.Lines {
-		for _, word := range line.Words {
-			words = append(words, word.Word)
-		}
-	}
-	return strings.Join(words, " ")
 }

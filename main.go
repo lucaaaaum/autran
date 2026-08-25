@@ -1,6 +1,7 @@
 package main
 
 import (
+	"autran/internal/books"
 	"autran/internal/epub"
 	"autran/internal/pdf"
 	"autran/internal/tesseract"
@@ -141,7 +142,14 @@ func rootCmdExecute(cmd *cobra.Command, args []string) error {
 			log.Infof("Extracted author: %s", authorName)
 		}
 
-		e, err := epub.NewEpub(bookName, authorName, parsedPages)
+		book, err := books.FromOCRPages(parsedPages, bookName, authorName, nil)
+		if err != nil {
+			err = fmt.Errorf("failed to build book from OCR pages: %v", err)
+			p.Send(tui.DoneMsg{Err: err})
+			return
+		}
+
+		e, err := epub.NewEpub(book)
 		if err != nil {
 			err = fmt.Errorf("failed to build EPUB: %v", err)
 			p.Send(tui.DoneMsg{Err: err})
