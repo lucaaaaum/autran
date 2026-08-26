@@ -108,7 +108,7 @@ func parsePageTitle(title string) (string, utils.Box, utils.Vector2D, error) {
 
 		switch key {
 		case "image":
-			path = value
+			path = strings.Trim(value, `"`)
 		case "bbox":
 			b, err := parseBBox(value)
 			if err != nil {
@@ -133,7 +133,7 @@ func parseBBox(bboxStr string) (utils.Box, error) {
 		return utils.Box{}, fmt.Errorf("invalid bbox format: %s", bboxStr)
 	}
 
-	var b utils.Box 
+	var b utils.Box
 	var err error
 	b.Initial.X, err = strconv.ParseFloat(coords[0], 64)
 	if err != nil {
