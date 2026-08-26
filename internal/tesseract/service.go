@@ -165,7 +165,11 @@ func (c *TesseractClient) tryFixingRotation(image *Image) (int, error) {
 }
 
 func needsToFixRotation(info *Image) bool {
-	return info.Orientation != 0 && info.OrientationConfidence >= 0.5
+	// Orientation confidence is not a reliable signal for whether a rotation
+	// is needed: pages that genuinely need fixing can report confidence as
+	// low as 0.01. Trust the detected orientation itself; tryFixingRotation
+	// re-runs OSD after each rotation and stops once Orientation reports 0.
+	return info.Orientation != 0
 }
 
 func (c *TesseractClient) ocrImage(image *Image) (string, error) {
