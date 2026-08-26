@@ -2,6 +2,7 @@ package main
 
 import (
 	"autran/internal/books"
+	"autran/internal/debug"
 	"autran/internal/epub"
 	"autran/internal/pdf"
 	"autran/internal/tesseract"
@@ -122,6 +123,10 @@ func rootCmdExecute(cmd *cobra.Command, args []string) error {
 					log.Errorf("Failed to write OCR page to JSON: %v", err)
 				}
 
+				if err := writeOCRPageOverlay(parsedPage); err != nil {
+					log.Errorf("Failed to write OCR page overlay: %v", err)
+				}
+
 				parsedPages = append(parsedPages, parsedPage)
 			}
 		}
@@ -187,6 +192,16 @@ func writeOCRPageToJSON(page *tesseract.OCRPage) error {
 	name := utils.GetFilenameWithoutExtension(page.ImagePath)
 	path := filepath.Join(OCRPagesDir, fmt.Sprintf("%s.json", name))
 	return os.WriteFile(path, data, 0644)
+}
+
+func writeOCRPageOverlay(page *tesseract.OCRPage) error {
+	if err := os.MkdirAll(OCRPagesDir, 0755); err != nil {
+		return err
+	}
+
+	name := utils.GetFilenameWithoutExtension(page.ImagePath)
+	path := filepath.Join(OCRPagesDir, fmt.Sprintf("%s_overlay.png", name))
+	return debug.RenderOverlay(page, path)
 }
 
 // loadCachedOCRPages returns previously parsed OCR pages for bookName found
