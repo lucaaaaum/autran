@@ -85,20 +85,9 @@ func extractChapters(pages []*tesseract.OCRPage, _ []string) ([]Chapter, error) 
 	// todo: to be implemented
 	chapters := make([]Chapter, 0)
 	for pageNumber, page := range pages {
-		pageParagraphs := make([]Paragraph, 0)
-		for _, pageAreas := range page.Areas {
-			for _, paragraph := range pageAreas.Paragraphs {
-				paragraphText := ""
-				for _, line := range paragraph.Lines {
-					words := make([]string, 0)
-					for _, word := range line.Words {
-						words = append(words, word.Word)
-					}
-					lineText := strings.Join(words, " ")
-					paragraphText = paragraphText + " " + lineText
-				}
-				pageParagraphs = append(pageParagraphs, Paragraph{Text: paragraphText})
-			}
+		pageParagraphs, err := extractParagraphsFromPage(page)
+		if err != nil {
+			return nil, fmt.Errorf("failed to extract paragraphs from page %d: %v", pageNumber+1, err)
 		}
 		pageAsChapter := Chapter{
 			Title:      fmt.Sprintf("Page %d", pageNumber+1),
@@ -107,4 +96,23 @@ func extractChapters(pages []*tesseract.OCRPage, _ []string) ([]Chapter, error) 
 		chapters = append(chapters, pageAsChapter)
 	}
 	return chapters, nil
+}
+
+func extractParagraphsFromPage(page *tesseract.OCRPage) ([]Paragraph, error) {
+	pageParagraphs := make([]Paragraph, 0)
+	for _, pageAreas := range page.Areas {
+		for _, paragraph := range pageAreas.Paragraphs {
+			paragraphText := ""
+			for _, line := range paragraph.Lines {
+				words := make([]string, 0)
+				for _, word := range line.Words {
+					words = append(words, word.Word)
+				}
+				lineText := strings.Join(words, " ")
+				paragraphText = paragraphText + " " + lineText
+			}
+			pageParagraphs = append(pageParagraphs, Paragraph{Text: paragraphText})
+		}
+	}
+	return pageParagraphs, nil
 }
