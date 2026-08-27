@@ -156,6 +156,12 @@ func rootCmdExecute(cmd *cobra.Command, args []string) error {
 			return
 		}
 
+		if err := writeBookToJSON(book, bookName); err != nil {
+			log.Errorf("Failed to write book to JSON: %v", err)
+		} else {
+			log.Infof("Wrote book struct to %s", bookJSONPath(bookName))
+		}
+
 		e, err := epub.NewEpub(book)
 		if err != nil {
 			err = fmt.Errorf("failed to build EPUB: %v", err)
@@ -204,6 +210,18 @@ func writeOCRPageOverlay(page *tesseract.OCRPage) error {
 	name := utils.GetFilenameWithoutExtension(page.ImagePath)
 	path := filepath.Join(OCRPagesDir, fmt.Sprintf("%s_overlay.png", name))
 	return debug.RenderOverlay(page, path)
+}
+
+func bookJSONPath(bookName string) string {
+	return fmt.Sprintf("%s.book.json", bookName)
+}
+
+func writeBookToJSON(book *books.Book, bookName string) error {
+	data, err := json.MarshalIndent(book, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(bookJSONPath(bookName), data, 0644)
 }
 
 // loadCachedOCRPages returns previously parsed OCR pages for bookName found
