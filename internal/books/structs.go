@@ -106,6 +106,9 @@ func extractParagraphsFromPage(page *tesseract.OCRPage) ([]Paragraph, error) {
 			for _, line := range paragraph.Lines {
 				words := make([]string, 0)
 				for _, word := range line.Words {
+					if word.Type == tesseract.WordTypeHeader {
+						continue
+					}
 					words = append(words, word.Word)
 				}
 				lineText := strings.Join(words, " ")

@@ -3,6 +3,7 @@ package tesseract
 import (
 	"autran/internal/utils"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -17,6 +18,16 @@ type OCRPage struct {
 	BBox       utils.Box
 	Areas      []*OCRArea
 }
+
+type WordType int
+
+const (
+	WordTypeUnclassified WordType = iota
+	WordTypeHeader
+	WordTypeBody
+	WordTypeFooter
+	WordTypeUnknown
+)
 
 type OCRArea struct {
 	Id         string
@@ -41,6 +52,7 @@ type OCRWord struct {
 	Id   string
 	BBox utils.Box
 	Word string
+	Type WordType
 }
 
 func ParseFromHTML(html string) (*OCRPage, error) {
@@ -404,4 +416,75 @@ func parseWordTitle(title string) (utils.Box, error) {
 	}
 
 	return bbox, nil
+}
+
+func ClassifyWords(pages []*OCRPage) {
+	const (
+		positionTau     = 0.08 // how quickly header confidence falls off from page edges
+		positionFloor   = 0.2  // minimum positional multiplier so isolation alone can still flag a header
+		headerThreshold = 0.6  // score above which a line is classified as a header/footer candidate
+	)
+
+	log.Infof("Classifying words in %d pages", len(pages))
+	for pageNumber, page := range pages {
+		log.Infof("Classifying words in page %d", pageNumber+1)
+
+		pageLinesAndAmountOfWords := make(map[*OCRLine]int)
+		for _, area := range page.Areas {
+			for _, paragraph := range area.Paragraphs {
+				for _, line := range paragraph.Lines {
+					amountOfWords := amountOfWordsInLine(line)
+					pageLinesAndAmountOfWords[line] = amountOfWords
+				}
+			}
+		}
+
+		for line := range pageLinesAndAmountOfWords {
+			amountOfWordsNearby := 0
+			nearbySelectionBox := &utils.Box{
+				Initial: utils.Vector2D{
+					X: page.BBox.Initial.X,
+					Y: line.BBox.Initial.Y - page.BBox.Height()*0.1, // 10% of the page height above the line
+				},
+				Final: utils.Vector2D{
+					X: page.BBox.Width(),
+					Y: line.BBox.Final.Y + page.BBox.Height()*0.1, // 10% of the page height below the line
+				},
+			}
+
+			for otherLine, amountOfWordsInOtherLine := range pageLinesAndAmountOfWords {
+				if line == otherLine {
+					continue
+				}
+
+				if otherLine.BBox.IsTouching(nearbySelectionBox) {
+					amountOfWordsNearby += amountOfWordsInOtherLine
+				}
+			}
+		}
+
+		for _, area := range page.Areas {
+			for _, paragraph := range area.Paragraphs {
+				for _, line := range paragraph.Lines {
+					isolation := 1.0
+
+					normalizedLineHeight := line.BBox.Initial.Y / page.BBox.Height()
+					d := math.Min(normalizedLineHeight, 1-normalizedLineHeight)
+					positionWeight := math.Exp(-d / positionTau)
+
+					probabilityOfBeingHeader := isolation * (positionFloor + (1-positionFloor)*positionWeight)
+
+					if probabilityOfBeingHeader > headerThreshold {
+						for _, word := range line.Words {
+							word.Type = WordTypeHeader
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+func amountOfWordsInLine(line *OCRLine) int {
+	return len(line.Words)
 }

@@ -129,6 +129,8 @@ func rootCmdExecute(cmd *cobra.Command, args []string) error {
 
 				parsedPages = append(parsedPages, parsedPage)
 			}
+
+			tesseract.ClassifyWords(parsedPages)
 		}
 		authorName, err := cmd.Flags().GetString(AuthorNameFlag)
 		if err != nil {
