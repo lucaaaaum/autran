@@ -2,6 +2,7 @@ package autran
 
 import (
 	"autran/internal/books"
+	"autran/internal/debug"
 	"autran/internal/pdf"
 	"autran/internal/progress"
 	"autran/internal/tesseract"
@@ -9,7 +10,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"charm.land/log/v2"
 )
+
+const debugOverlayDir = "Overlays"
 
 type AutranClient struct {
 	progressCallback    func(progressType progress.ProgressType, amount int)
@@ -78,6 +83,10 @@ func (c *AutranClient) ExtractBook(pdfPath string, lang string, author string, t
 		return nil, fmt.Errorf("failed to extract text from PDF: %v", err)
 	}
 
+	if err := writeOCRPageOverlays(parsedPages); err != nil {
+		log.Errorf("Failed to write OCR page overlays: %v", err)
+	}
+
 	book, err := books.FromOCRPages(parsedPages, title, author, nil)
 	if err != nil {
 		err = fmt.Errorf("failed to build book from OCR pages: %v", err)
@@ -85,6 +94,22 @@ func (c *AutranClient) ExtractBook(pdfPath string, lang string, author string, t
 	}
 
 	return book, nil
+}
+
+func writeOCRPageOverlays(pages []*tesseract.OCRPage) error {
+	if err := os.MkdirAll(debugOverlayDir, 0755); err != nil {
+		return err
+	}
+
+	for _, page := range pages {
+		name := utils.GetFilenameWithoutExtension(page.ImagePath)
+		path := filepath.Join(debugOverlayDir, fmt.Sprintf("%s_overlay.png", name))
+		if err := debug.RenderOverlay(page, path); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 func createTempDir(pdfPath string) (string, error) {
