@@ -200,9 +200,10 @@ func (c *TesseractClient) ocrImage(image *Image) (string, error) {
 
 func (c *TesseractClient) classifyWords(pages []*OCRPage) {
 	const (
-		positionTau     = 0.08 // how quickly header confidence falls off from page edges
-		positionFloor   = 0.2  // minimum positional multiplier so isolation alone can still flag a header
-		headerThreshold = 0.6  // score above which a line is classified as a header/footer candidate
+		positionTau     = 0.2 // how quickly header confidence falls off from page edges
+		positionFloor   = 0.2 // minimum positional multiplier so isolation alone can still flag a header
+		isolationTau    = 8.0 // how quickly isolation confidence falls off with nearby word count
+		headerThreshold = 0.5 // score above which a line is classified as a header/footer candidate
 	)
 
 	log.Infof("Classifying words in %d pages", len(pages))
@@ -219,6 +220,7 @@ func (c *TesseractClient) classifyWords(pages []*OCRPage) {
 			}
 		}
 
+		amountOfWordsNearbyPerLine := make(map[*OCRLine]int)
 		for line := range pageLinesAndAmountOfWords {
 			amountOfWordsNearby := 0
 			nearbySelectionBox := &utils.Box{
@@ -241,12 +243,14 @@ func (c *TesseractClient) classifyWords(pages []*OCRPage) {
 					amountOfWordsNearby += amountOfWordsInOtherLine
 				}
 			}
+
+			amountOfWordsNearbyPerLine[line] = amountOfWordsNearby
 		}
 
 		for _, area := range page.Areas {
 			for _, paragraph := range area.Paragraphs {
 				for _, line := range paragraph.Lines {
-					isolation := 1.0
+					isolation := math.Exp(-float64(amountOfWordsNearbyPerLine[line]) / isolationTau)
 
 					normalizedLineHeight := line.BBox.Initial.Y / page.BBox.Height()
 					d := math.Min(normalizedLineHeight, 1-normalizedLineHeight)
@@ -254,9 +258,18 @@ func (c *TesseractClient) classifyWords(pages []*OCRPage) {
 
 					probabilityOfBeingHeader := isolation * (positionFloor + (1-positionFloor)*positionWeight)
 
+					log.Debugf("page %d line %q: isolation=%.3f positionWeight=%.3f probability=%.3f", pageNumber+1, lineText(line), isolation, positionWeight, probabilityOfBeingHeader)
+
 					if probabilityOfBeingHeader > headerThreshold {
 						for _, word := range line.Words {
 							word.Type = WordTypeHeader
+							c.onProgress(progress.ProgressClassifyingWords, 1)
+						}
+					}
+
+					for _, word := range line.Words {
+						if word.Type == WordTypeUnclassified {
+							word.Type = WordTypeBody
 							c.onProgress(progress.ProgressClassifyingWords, 1)
 						}
 					}
@@ -264,6 +277,14 @@ func (c *TesseractClient) classifyWords(pages []*OCRPage) {
 			}
 		}
 	}
+}
+
+func lineText(line *OCRLine) string {
+	words := make([]string, len(line.Words))
+	for i, word := range line.Words {
+		words[i] = word.Word
+	}
+	return strings.Join(words, " ")
 }
 
 func amountOfWordsInLine(line *OCRLine) int {
