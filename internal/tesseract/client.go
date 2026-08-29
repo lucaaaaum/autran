@@ -4,11 +4,11 @@ import (
 	"autran/internal/magick"
 	"autran/internal/pdf"
 	"autran/internal/progress"
-	"autran/internal/utils"
 	"bufio"
 	"fmt"
 	"math"
 	"os/exec"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -46,23 +46,18 @@ func (c *TesseractClient) PredictedAmountOfSteps() (int, error) {
 		return 0, fmt.Errorf("failed to get number of pages from PDF: %v", err)
 	}
 
-	// Each page will have three steps: extracting images, fixing rotation and extracting text
-	// On the worst case scenario, it'll take 10 steps to fix the rotation of each image, so we multiply by 10 for the worst case scenario
 	return amountOfPages * 12, nil
 }
 
 func PredictAmountOfStepsToExtractImages(pageCount int) (int, error) {
-	// Each page will have one step to extract images
 	return pageCount, nil
 }
 
 func PredictAmountOfStepsToFixRotation(pageCount int) (int, error) {
-	// Each page will have one step to fix rotation, but on the worst case scenario, it'll take 10 steps to fix the rotation of each image, so we multiply by 10 for the worst case scenario
 	return pageCount * 10, nil
 }
 
 func PredictAmountOfStepsToOCR(pageCount int) (int, error) {
-	// Each page will have one step to extract text
 	return pageCount, nil
 }
 
@@ -200,83 +195,171 @@ func (c *TesseractClient) ocrImage(image *Image) (string, error) {
 
 func (c *TesseractClient) classifyWords(pages []*OCRPage) {
 	const (
-		positionTau     = 0.2 // how quickly header confidence falls off from page edges
-		positionFloor   = 0.2 // minimum positional multiplier so isolation alone can still flag a header
-		isolationTau    = 8.0 // how quickly isolation confidence falls off with nearby word count
-		headerThreshold = 0.5 // score above which a line is classified as a header/footer candidate
+		edgeBand        = 0.3
+		heightGapFactor = 2.0
+		maxRunLines     = 3
 	)
 
 	log.Infof("Classifying words in %d pages", len(pages))
 	for pageNumber, page := range pages {
 		log.Infof("Classifying words in page %d", pageNumber+1)
 
-		pageLinesAndAmountOfWords := make(map[*OCRLine]int)
-		for _, area := range page.Areas {
-			for _, paragraph := range area.Paragraphs {
-				for _, line := range paragraph.Lines {
-					amountOfWords := amountOfWordsInLine(line)
-					pageLinesAndAmountOfWords[line] = amountOfWords
-				}
-			}
-		}
-
-		amountOfWordsNearbyPerLine := make(map[*OCRLine]int)
-		for line := range pageLinesAndAmountOfWords {
-			amountOfWordsNearby := 0
-			nearbySelectionBox := &utils.Box{
-				Initial: utils.Vector2D{
-					X: page.BBox.Initial.X,
-					Y: line.BBox.Initial.Y - page.BBox.Height()*0.1, // 10% of the page height above the line
-				},
-				Final: utils.Vector2D{
-					X: page.BBox.Width(),
-					Y: line.BBox.Final.Y + page.BBox.Height()*0.1, // 10% of the page height below the line
-				},
+		for _, column := range groupAreasIntoColumns(page.Areas) {
+			lines := flattenAndSortLines(column)
+			if len(lines) == 0 {
+				continue
 			}
 
-			for otherLine, amountOfWordsInOtherLine := range pageLinesAndAmountOfWords {
-				if line == otherLine {
-					continue
-				}
+			gaps := lineGaps(lines)
 
-				if otherLine.BBox.IsTouching(nearbySelectionBox) {
-					amountOfWordsNearby += amountOfWordsInOtherLine
-				}
+			topNormalizedY := lines[0].BBox.Initial.Y / page.BBox.Height()
+			bottomNormalizedY := lines[len(lines)-1].BBox.Final.Y / page.BBox.Height()
+
+			topArea, bottomArea := edgeAreas(column)
+
+			headerRunEnd := -1
+			if topNormalizedY < edgeBand && areaLineCount(topArea) <= maxRunLines {
+				headerRunEnd = findRunBoundary(lines, gaps, heightGapFactor, maxRunLines, false)
 			}
 
-			amountOfWordsNearbyPerLine[line] = amountOfWordsNearby
-		}
+			footerRunStart := len(lines)
+			if bottomNormalizedY > 1-edgeBand && areaLineCount(bottomArea) <= maxRunLines {
+				footerRunStart = findRunBoundary(lines, gaps, heightGapFactor, maxRunLines, true)
+			}
+			if footerRunStart <= headerRunEnd {
+				footerRunStart = len(lines)
+			}
 
-		for _, area := range page.Areas {
-			for _, paragraph := range area.Paragraphs {
-				for _, line := range paragraph.Lines {
-					isolation := math.Exp(-float64(amountOfWordsNearbyPerLine[line]) / isolationTau)
+			for i, line := range lines {
+				wordType := WordTypeBody
+				if i <= headerRunEnd {
+					wordType = WordTypeHeader
+				} else if i >= footerRunStart {
+					wordType = WordTypeFooter
+				}
 
-					normalizedLineHeight := line.BBox.Initial.Y / page.BBox.Height()
-					d := math.Min(normalizedLineHeight, 1-normalizedLineHeight)
-					positionWeight := math.Exp(-d / positionTau)
+				log.Debugf("page %d line %q: gap-before=%.1f gap-after=%.1f height=%.1f type=%v", pageNumber+1, lineText(line), gapBefore(gaps, i), gapAfter(gaps, i), line.BBox.Height(), wordType)
 
-					probabilityOfBeingHeader := isolation * (positionFloor + (1-positionFloor)*positionWeight)
-
-					log.Debugf("page %d line %q: isolation=%.3f positionWeight=%.3f probability=%.3f", pageNumber+1, lineText(line), isolation, positionWeight, probabilityOfBeingHeader)
-
-					if probabilityOfBeingHeader > headerThreshold {
-						for _, word := range line.Words {
-							word.Type = WordTypeHeader
-							c.onProgress(progress.ProgressClassifyingWords, 1)
-						}
-					}
-
-					for _, word := range line.Words {
-						if word.Type == WordTypeUnclassified {
-							word.Type = WordTypeBody
-							c.onProgress(progress.ProgressClassifyingWords, 1)
-						}
-					}
+				for _, word := range line.Words {
+					word.Type = wordType
+					c.onProgress(progress.ProgressClassifyingWords, 1)
 				}
 			}
 		}
 	}
+}
+
+func groupAreasIntoColumns(areas []*OCRArea) [][]*OCRArea {
+	sorted := append([]*OCRArea(nil), areas...)
+	sort.Slice(sorted, func(i, j int) bool {
+		return sorted[i].BBox.Initial.X < sorted[j].BBox.Initial.X
+	})
+
+	var columns [][]*OCRArea
+	var columnMaxX []float64
+	for _, area := range sorted {
+		placed := false
+		for i, maxX := range columnMaxX {
+			if area.BBox.Initial.X <= maxX {
+				columns[i] = append(columns[i], area)
+				if area.BBox.Final.X > maxX {
+					columnMaxX[i] = area.BBox.Final.X
+				}
+				placed = true
+				break
+			}
+		}
+		if !placed {
+			columns = append(columns, []*OCRArea{area})
+			columnMaxX = append(columnMaxX, area.BBox.Final.X)
+		}
+	}
+	return columns
+}
+
+func flattenAndSortLines(areas []*OCRArea) []*OCRLine {
+	var lines []*OCRLine
+	for _, area := range areas {
+		for _, paragraph := range area.Paragraphs {
+			lines = append(lines, paragraph.Lines...)
+		}
+	}
+	sort.Slice(lines, func(i, j int) bool {
+		return lines[i].BBox.Initial.Y < lines[j].BBox.Initial.Y
+	})
+	return lines
+}
+
+func edgeAreas(areas []*OCRArea) (top *OCRArea, bottom *OCRArea) {
+	top, bottom = areas[0], areas[0]
+	for _, area := range areas[1:] {
+		if area.BBox.Initial.Y < top.BBox.Initial.Y {
+			top = area
+		}
+		if area.BBox.Final.Y > bottom.BBox.Final.Y {
+			bottom = area
+		}
+	}
+	return top, bottom
+}
+
+func areaLineCount(area *OCRArea) int {
+	count := 0
+	for _, paragraph := range area.Paragraphs {
+		count += len(paragraph.Lines)
+	}
+	return count
+}
+
+func lineGaps(lines []*OCRLine) []float64 {
+	if len(lines) < 2 {
+		return nil
+	}
+	gaps := make([]float64, len(lines)-1)
+	for i := 0; i < len(lines)-1; i++ {
+		gaps[i] = lines[i+1].BBox.Initial.Y - lines[i].BBox.Final.Y
+	}
+	return gaps
+}
+
+func findRunBoundary(lines []*OCRLine, gaps []float64, heightGapFactor float64, maxRunLines int, fromEnd bool) int {
+	limit := maxRunLines - 1
+	if !fromEnd {
+		for i, gap := range gaps {
+			if i > limit {
+				break
+			}
+			if gap > localReferenceHeight(lines, i)*heightGapFactor {
+				return i
+			}
+		}
+		return -1
+	}
+
+	for i := len(gaps) - 1; i >= 0 && i >= len(gaps)-1-limit; i-- {
+		if gaps[i] > localReferenceHeight(lines, i)*heightGapFactor {
+			return i + 1
+		}
+	}
+	return len(gaps) + 1
+}
+
+func localReferenceHeight(lines []*OCRLine, i int) float64 {
+	return math.Min(lines[i].BBox.Height(), lines[i+1].BBox.Height())
+}
+
+func gapBefore(gaps []float64, index int) float64 {
+	if index == 0 || index-1 >= len(gaps) {
+		return -1
+	}
+	return gaps[index-1]
+}
+
+func gapAfter(gaps []float64, index int) float64 {
+	if index >= len(gaps) {
+		return -1
+	}
+	return gaps[index]
 }
 
 func lineText(line *OCRLine) string {
