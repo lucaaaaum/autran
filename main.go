@@ -5,7 +5,6 @@ import (
 	"autran/internal/epub"
 	"autran/internal/progress"
 	"autran/internal/tui"
-	"autran/internal/utils"
 	"errors"
 	"fmt"
 	"os"
@@ -66,13 +65,6 @@ func rootCmdExecute(cmd *cobra.Command, args []string) error {
 		return errors.New("input file must be a PDF")
 	}
 
-	fileName := utils.GetFilenameWithoutExtension(inputFile)
-
-	tmpDir := filepath.Join(os.TempDir(), "autran", fileName)
-	if err := os.MkdirAll(tmpDir, 0755); err != nil {
-		return fmt.Errorf("failed to create temporary directory: %v", err)
-	}
-
 	autranClient := autran.AutranClient{}
 	predictedAmountOfSteps, err := autranClient.PredictAmountOfSteps(inputFile)
 	if err != nil {
@@ -91,7 +83,7 @@ func rootCmdExecute(cmd *cobra.Command, args []string) error {
 	})
 
 	go func() {
-		book, err := autranClient.ExtractBook(inputFile, tmpDir, lang, author, "")
+		book, err := autranClient.ExtractBook(inputFile, lang, author, "")
 		if err != nil {
 			err = fmt.Errorf("failed to extract book: %v", err)
 			p.Send(tui.DoneMsg{Err: err})
@@ -105,7 +97,7 @@ func rootCmdExecute(cmd *cobra.Command, args []string) error {
 			return
 		}
 
-		outputPath := fileName + ".epub"
+		outputPath := fmt.Sprintf("%s - %s.epub", book.Author, book.Title)
 		if err := e.Write(outputPath); err != nil {
 			err = fmt.Errorf("failed to write EPUB: %v", err)
 			p.Send(tui.DoneMsg{Err: err})

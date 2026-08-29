@@ -5,12 +5,15 @@ import (
 	"autran/internal/pdf"
 	"autran/internal/progress"
 	"autran/internal/tesseract"
+	"autran/internal/utils"
 	"fmt"
+	"os"
+	"path/filepath"
 )
 
 type AutranClient struct {
-	progressCallback          func(progressType progress.ProgressType, amount int)
-	adjustTotalCallback       func(progressType progress.ProgressType, amount int)
+	progressCallback    func(progressType progress.ProgressType, amount int)
+	adjustTotalCallback func(progressType progress.ProgressType, amount int)
 }
 
 func (c *AutranClient) SetProgressCallback(callback func(progressType progress.ProgressType, amount int)) {
@@ -55,7 +58,13 @@ func (c *AutranClient) PredictAmountOfSteps(pdfPath string) (map[progress.Progre
 	return progressMap, nil
 }
 
-func (c *AutranClient) ExtractBook(pdfPath string, tmpDir string, lang string, author string, title string) (*books.Book, error) {
+func (c *AutranClient) ExtractBook(pdfPath string, lang string, author string, title string) (*books.Book, error) {
+	tmpDir, err := createTempDir(pdfPath)
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(tmpDir)
+
 	imagePaths, err := pdf.ExtractImagesFromPDF(pdfPath, tmpDir)
 	if err != nil {
 		return nil, fmt.Errorf("failed to extract images from PDF: %v", err)
@@ -76,6 +85,15 @@ func (c *AutranClient) ExtractBook(pdfPath string, tmpDir string, lang string, a
 	}
 
 	return book, nil
+}
+
+func createTempDir(pdfPath string) (string, error) {
+	pdfFileName := utils.GetFilenameWithoutExtension(pdfPath)
+	tmpDir := filepath.Join(os.TempDir(), "autran", pdfFileName)
+	if err := os.MkdirAll(tmpDir, 0755); err != nil {
+		return "", fmt.Errorf("failed to create temporary directory: %v", err)
+	}
+	return tmpDir, nil
 }
 
 func (c *AutranClient) getTesseractClient(pdfPath string, tmpDir string, lang string) *tesseract.TesseractClient {
