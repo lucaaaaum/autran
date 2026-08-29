@@ -22,8 +22,8 @@ import (
 
 var rootCmd = &cobra.Command{
 	Use:   "autran",
-	Short: "Convert PDF scans into text using OCR technology.",
-	Long:  `Autran is a command-line tool that utilizes Optical Character Recognition (OCR) to convert scanned PDF documents into editable text format.`,
+	Short: "Convert PDF scans into epub using OCR technology.",
+	Long:  `Autran is a command-line tool that utilizes Optical Character Recognition (OCR) and some cool tricks to convert scanned PDF documents into editable epub format.`,
 	RunE:  rootCmdExecute,
 }
 
