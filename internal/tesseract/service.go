@@ -14,22 +14,28 @@ import (
 )
 
 type TesseractClient struct {
-	pdfPath    string
-	tmpDir     string
-	language   string
-	onProgress func(progressType progress.ProgressType, amount int)
+	pdfPath       string
+	tmpDir        string
+	language      string
+	onProgress    func(progressType progress.ProgressType, amount int)
+	onAdjustTotal func(progressType progress.ProgressType, amount int)
 }
 
 func NewTesseractClient(pdfPath string, tmpDir string, language string) *TesseractClient {
 	return &TesseractClient{
-		pdfPath:  pdfPath,
-		tmpDir:   tmpDir,
-		language: language,
+		pdfPath:       pdfPath,
+		tmpDir:        tmpDir,
+		language:      language,
+		onAdjustTotal: func(progressType progress.ProgressType, amount int) {},
 	}
 }
 
 func (c *TesseractClient) SetProgressCallback(callback func(progressType progress.ProgressType, amount int)) {
 	c.onProgress = callback
+}
+
+func (c *TesseractClient) SetAdjustTotalCallback(callback func(progressType progress.ProgressType, amount int)) {
+	c.onAdjustTotal = callback
 }
 
 func (c *TesseractClient) PredictedAmountOfSteps() (int, error) {
@@ -89,6 +95,7 @@ func (c *TesseractClient) OCR(imagePaths []string) ([]*OCRPage, error) {
 		c.onProgress(progress.ProgressOCRing, 1)
 	}
 
+	c.onAdjustTotal(progress.ProgressClassifyingWords, totalAmountOfWords(pages))
 	c.classifyWords(pages)
 
 	return pages, nil

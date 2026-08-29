@@ -86,6 +86,9 @@ func rootCmdExecute(cmd *cobra.Command, args []string) error {
 	autranClient.SetProgressCallback(func(progressType progress.ProgressType, amount int) {
 		p.Send(tui.ProgressMsg{ProgressType: progressType, Amount: amount})
 	})
+	autranClient.SetAdjustTotalCallback(func(progressType progress.ProgressType, amount int) {
+		p.Send(tui.AdjustTotalMsg{ProgressType: progressType, Amount: amount})
+	})
 
 	go func() {
 		book, err := autranClient.ExtractBook(inputFile, tmpDir, lang, author, "")

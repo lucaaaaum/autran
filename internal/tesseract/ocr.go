@@ -490,3 +490,17 @@ func (c *TesseractClient) classifyWords(pages []*OCRPage) {
 func amountOfWordsInLine(line *OCRLine) int {
 	return len(line.Words)
 }
+
+func totalAmountOfWords(pages []*OCRPage) int {
+	total := 0
+	for _, page := range pages {
+		for _, area := range page.Areas {
+			for _, paragraph := range area.Paragraphs {
+				for _, line := range paragraph.Lines {
+					total += amountOfWordsInLine(line)
+				}
+			}
+		}
+	}
+	return total
+}

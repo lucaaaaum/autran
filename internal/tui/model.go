@@ -116,6 +116,10 @@ type ProgressMsg struct {
 	ProgressType prog.ProgressType
 	Amount       int
 }
+type AdjustTotalMsg struct {
+	ProgressType prog.ProgressType
+	Amount       int
+}
 type DoneMsg struct{ Err error }
 
 func (m Model) Init() tea.Cmd {
@@ -137,6 +141,25 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.done = true
 		return m, tea.Quit
+	case AdjustTotalMsg:
+		if _, ok := m.bars[msg.ProgressType]; !ok {
+			return m, nil
+		}
+		m.amounts[msg.ProgressType] += msg.Amount
+		m.total += msg.Amount
+
+		var cmds []tea.Cmd
+		bar := m.bars[msg.ProgressType]
+		percent := 0.0
+		if amount := m.amounts[msg.ProgressType]; amount > 0 {
+			percent = float64(m.current[msg.ProgressType]) / float64(amount)
+		}
+		cmds = append(cmds, bar.SetPercent(percent))
+		m.bars[msg.ProgressType] = bar
+		if m.total > 0 {
+			cmds = append(cmds, m.totalBar.SetPercent(float64(m.totalCur)/float64(m.total)))
+		}
+		return m, tea.Batch(cmds...)
 	case ProgressMsg:
 		m.totalCur += msg.Amount
 

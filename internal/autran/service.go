@@ -10,11 +10,16 @@ import (
 
 type AutranClient struct {
 	progressCallback          func(progressType progress.ProgressType, amount int)
+	adjustTotalCallback       func(progressType progress.ProgressType, amount int)
 	predictedAmountOfStepsMap map[progress.ProgressType](int)
 }
 
 func (c *AutranClient) SetProgressCallback(callback func(progressType progress.ProgressType, amount int)) {
 	c.progressCallback = callback
+}
+
+func (c *AutranClient) SetAdjustTotalCallback(callback func(progressType progress.ProgressType, amount int)) {
+	c.adjustTotalCallback = callback
 }
 
 func (c *AutranClient) PredictAmountOfSteps(pdfPath string) (map[progress.ProgressType](int), error) {
@@ -46,6 +51,8 @@ func (c *AutranClient) PredictAmountOfSteps(pdfPath string) (map[progress.Progre
 	}
 	progressMap[progress.ProgressOCRing] = amountOfStepsToOCR
 
+	progressMap[progress.ProgressClassifyingWords] = 0
+
 	return progressMap, nil
 }
 
@@ -76,6 +83,11 @@ func (c *AutranClient) getTesseractClient(pdfPath string, tmpDir string, lang st
 	tesseractClient := tesseract.NewTesseractClient(pdfPath, tmpDir, lang)
 	tesseractClient.SetProgressCallback(func(progressType progress.ProgressType, amount int) {
 		c.progressCallback(progressType, amount)
+	})
+	tesseractClient.SetAdjustTotalCallback(func(progressType progress.ProgressType, amount int) {
+		if c.adjustTotalCallback != nil {
+			c.adjustTotalCallback(progressType, amount)
+		}
 	})
 	return tesseractClient
 }
