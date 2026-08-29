@@ -11,7 +11,6 @@ import (
 type AutranClient struct {
 	progressCallback          func(progressType progress.ProgressType, amount int)
 	adjustTotalCallback       func(progressType progress.ProgressType, amount int)
-	predictedAmountOfStepsMap map[progress.ProgressType](int)
 }
 
 func (c *AutranClient) SetProgressCallback(callback func(progressType progress.ProgressType, amount int)) {
