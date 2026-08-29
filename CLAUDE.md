@@ -6,6 +6,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `autran` is a Go CLI tool that OCRs scanned PDFs (planned: convert them to EPUBs — see README). It shells out to external binaries rather than using Go OCR/PDF libraries directly, and renders live progress via a Bubble Tea TUI.
 
+## Code style
+
+Never add code comments.
+
 ## Environment
 
 This project uses a Nix flake (`flake.nix`) to provide required native tools: `poppler-utils` (for `pdfinfo`/`pdfimages`), `tesseract`, and `imagemagick` (for `convert`). Enter the dev shell before building or running:
