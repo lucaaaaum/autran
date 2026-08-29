@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	prog "autran/internal/progress"
 	"charm.land/bubbles/v2/progress"
 	tea "charm.land/bubbletea/v2"
 )
@@ -15,7 +16,11 @@ type Model struct {
 	current int
 }
 
-func NewModel(total int) Model {
+func NewModel(progessMap map[prog.ProgressType](int)) Model {
+	total := 0
+	for _, amount := range progessMap {
+		total += amount
+	}
 	return Model{
 		bar:   progress.New(progress.WithDefaultBlend()),
 		total: total,
@@ -23,7 +28,10 @@ func NewModel(total int) Model {
 }
 
 type LogMsg string
-type ProgressMsg struct{ Amount int }
+type ProgressMsg struct {
+	ProgressType prog.ProgressType
+	Amount       int
+}
 type DoneMsg struct{ Err error }
 
 func (m Model) Init() tea.Cmd {

@@ -3,6 +3,7 @@ package tesseract
 import (
 	"autran/internal/magick"
 	"autran/internal/pdf"
+	"autran/internal/progress"
 	"bufio"
 	"fmt"
 	"os/exec"
@@ -12,19 +13,11 @@ import (
 	"charm.land/log/v2"
 )
 
-type ProgressType int
-
-const (
-	ProgressExtractingImages ProgressType = iota
-	ProgressFixingRotation
-	ProgressExtractingText
-)
-
 type TesseractClient struct {
 	pdfPath    string
 	tmpDir     string
 	language   string
-	onProgress func(progressType ProgressType, amount int)
+	onProgress func(progressType progress.ProgressType, amount int)
 }
 
 func NewTesseractClient(pdfPath string, tmpDir string, language string) *TesseractClient {
@@ -35,7 +28,7 @@ func NewTesseractClient(pdfPath string, tmpDir string, language string) *Tessera
 	}
 }
 
-func (c *TesseractClient) SetProgressCallback(callback func(progressType ProgressType, amount int)) {
+func (c *TesseractClient) SetProgressCallback(callback func(progressType progress.ProgressType, amount int)) {
 	c.onProgress = callback
 }
 
@@ -48,6 +41,21 @@ func (c *TesseractClient) PredictedAmountOfSteps() (int, error) {
 	// Each page will have three steps: extracting images, fixing rotation and extracting text
 	// On the worst case scenario, it'll take 10 steps to fix the rotation of each image, so we multiply by 10 for the worst case scenario
 	return amountOfPages * 12, nil
+}
+
+func PredictAmountOfStepsToExtractImages(pageCount int) (int, error) {
+	// Each page will have one step to extract images
+	return pageCount, nil
+}
+
+func PredictAmountOfStepsToFixRotation(pageCount int) (int, error) {
+	// Each page will have one step to fix rotation, but on the worst case scenario, it'll take 10 steps to fix the rotation of each image, so we multiply by 10 for the worst case scenario
+	return pageCount * 10, nil
+}
+
+func PredictAmountOfStepsToOCR(pageCount int) (int, error) {
+	// Each page will have one step to extract text
+	return pageCount, nil
 }
 
 func (c *TesseractClient) OCR() ([]string, error) {
@@ -63,20 +71,20 @@ func (c *TesseractClient) OCR() ([]string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("failed to extract metadata from image %s: %v", file, err)
 		}
-		c.onProgress(ProgressExtractingImages, 1)
+		c.onProgress(progress.ProgressExtractingImages, 1)
 
 		amount, err := c.tryFixingRotation(image)
 		if err != nil {
 			return nil, fmt.Errorf("failed to fix rotation for image %s: %v", file, err)
 		}
 		amountLeft := 10 - amount
-		c.onProgress(ProgressFixingRotation, amountLeft)
+		c.onProgress(progress.ProgressFixingRotation, amountLeft)
 
 		text, err := c.ocrImage(image)
 		if err != nil {
 			return nil, fmt.Errorf("failed to perform OCR on image %s: %v", file, err)
 		}
-		c.onProgress(ProgressExtractingText, 1)
+		c.onProgress(progress.ProgressOCRing, 1)
 
 		texts = append(texts, text)
 	}
@@ -158,7 +166,7 @@ func (c *TesseractClient) tryFixingRotation(image *Image) (int, error) {
 		image.Script = rotatedImage.Script
 		image.ScriptConfidence = rotatedImage.ScriptConfidence
 
-		c.onProgress(ProgressFixingRotation, 1)
+		c.onProgress(progress.ProgressFixingRotation, 1)
 	}
 
 	return 0, fmt.Errorf("failed to fix rotation for image %s after multiple attempts", image.Path)
