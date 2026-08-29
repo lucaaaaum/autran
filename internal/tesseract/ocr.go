@@ -1,6 +1,7 @@
 package tesseract
 
 import (
+	"autran/internal/progress"
 	"autran/internal/utils"
 	"fmt"
 	"math"
@@ -55,7 +56,7 @@ type OCRWord struct {
 	Type WordType
 }
 
-func ParseFromHTML(html string) (*OCRPage, error) {
+func parseFromHTML(html string) (*OCRPage, error) {
 	log.Info("Parsing OCR data from HTML")
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
 	if err != nil {
@@ -418,7 +419,7 @@ func parseWordTitle(title string) (utils.Box, error) {
 	return bbox, nil
 }
 
-func ClassifyWords(pages []*OCRPage) {
+func (c *TesseractClient) classifyWords(pages []*OCRPage) {
 	const (
 		positionTau     = 0.08 // how quickly header confidence falls off from page edges
 		positionFloor   = 0.2  // minimum positional multiplier so isolation alone can still flag a header
@@ -477,6 +478,7 @@ func ClassifyWords(pages []*OCRPage) {
 					if probabilityOfBeingHeader > headerThreshold {
 						for _, word := range line.Words {
 							word.Type = WordTypeHeader
+							c.onProgress(progress.ProgressClassifyingWords, 1)
 						}
 					}
 				}

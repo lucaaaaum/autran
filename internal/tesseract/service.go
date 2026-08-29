@@ -58,14 +58,9 @@ func PredictAmountOfStepsToOCR(pageCount int) (int, error) {
 	return pageCount, nil
 }
 
-func (c *TesseractClient) OCR() ([]string, error) {
-	files, err := pdf.ExtractImagesFromPDF(c.pdfPath, c.tmpDir)
-	if err != nil {
-		return nil, err
-	}
-
-	var texts []string
-	for _, file := range files {
+func (c *TesseractClient) OCR(imagePaths []string) ([]*OCRPage, error) {
+	var pages []*OCRPage
+	for _, file := range imagePaths {
 		log.Infof("Extracted image: %s", file)
 		image, err := toImage(file)
 		if err != nil {
@@ -84,12 +79,19 @@ func (c *TesseractClient) OCR() ([]string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("failed to perform OCR on image %s: %v", file, err)
 		}
-		c.onProgress(progress.ProgressOCRing, 1)
 
-		texts = append(texts, text)
+		page, err := parseFromHTML(text)
+		if err != nil {
+			return nil, fmt.Errorf("failed to parse OCR data from HTML for image %s: %v", file, err)
+		}
+
+		pages = append(pages, page)
+		c.onProgress(progress.ProgressOCRing, 1)
 	}
 
-	return texts, nil
+	c.classifyWords(pages)
+
+	return pages, nil
 }
 
 func toImage(imagePath string) (*Image, error) {
@@ -173,10 +175,6 @@ func (c *TesseractClient) tryFixingRotation(image *Image) (int, error) {
 }
 
 func needsToFixRotation(info *Image) bool {
-	// Orientation confidence is not a reliable signal for whether a rotation
-	// is needed: pages that genuinely need fixing can report confidence as
-	// low as 0.01. Trust the detected orientation itself; tryFixingRotation
-	// re-runs OSD after each rotation and stops once Orientation reports 0.
 	return info.Orientation != 0
 }
 
