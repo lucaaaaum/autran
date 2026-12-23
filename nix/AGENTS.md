@@ -1,0 +1,7 @@
+# Nix environment and package
+
+The dev environment is a Nix flake (`flake.nix`, loaded through direnv `use flake`). Its `default` shell provides `go`, `gopls`, `gotools`, `go-tools` and `nixfmt`, the programs autran runs (`poppler-utils`, `tesseract`, `imagemagick`), and `epubcheck` and `readest`, to check and read the EPUBs it writes; the `ci` shell brings only Go, what `go test` needs in CI. The `go` of the pinned nixpkgs must match the `go` directive in `go.mod`: when one moves, move the other, or build with the matching `go_1_XX` and `buildGo1XXModule`, as ranka does.
+
+The package lives in `nix/packages/autran` (`.#autran`, also the default): a static binary (`CGO_ENABLED=0`) built with `buildGoModule`, wrapped so that `poppler-utils`, `tesseract` and `imagemagick` come first on its `PATH`. The unwrapped binary, `result/bin/.autran-wrapped`, is what each GitHub release attaches, and runs anywhere those programs are installed. Its `version` is `dev` everywhere but on release tags (see the `release` skill, `.agents/skills/release/SKILL.md`), which rewrite that exact line; keep it as `  version = "dev";`. `vendorHash` is `null` because the dependencies are committed in `vendor/`; run `go mod tidy && go mod vendor` after changing one.
+
+`flake.lock` pins `nixpkgs` (unstable) and `flake-utils`. Update it with `nix flake update`, and check `nix build .#autran` before committing it. Format every Nix file with `nixfmt`.
