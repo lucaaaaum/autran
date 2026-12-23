@@ -2,6 +2,8 @@
 # Edit at https://www.toptal.com/developers/gitignore?templates=go,goland+all,git,direnv
 
 *.pdf
+*.epub
+OCRPages/
 
 ### direnv ###
 .direnv
@@ -134,3 +136,7 @@ fabric.properties
 !.idea/runConfigurations
 
 # End of https://www.toptal.com/developers/gitignore/api/go,goland+all,git,direnv
+
+### Nix ###
+result
+result-*
